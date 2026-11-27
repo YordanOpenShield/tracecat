@@ -601,6 +601,19 @@ export function ChatSessionPane({
   // Allow input when ready OR in error state (so user can retry after transient failures)
   const canSubmit = status === "ready" || status === "error"
   const isGeneratingTurn = status === "submitted" || status === "streaming"
+  // A transcript that is only being opened should appear already scrolled to
+  // its end: animate height changes only once a turn has run in this chat, so
+  // late layout (markdown, code blocks) cannot replay a scroll on every open.
+  const [turnStarted, setTurnStarted] = useState({
+    chatId: chat?.id,
+    value: isGeneratingTurn,
+  })
+  if (turnStarted.chatId !== chat?.id) {
+    setTurnStarted({ chatId: chat?.id, value: isGeneratingTurn })
+  } else if (isGeneratingTurn && !turnStarted.value) {
+    setTurnStarted({ chatId: chat?.id, value: true })
+  }
+  const animateResize = turnStarted.value && status !== "streaming"
   const capabilities =
     chat && "capabilities" in chat ? (chat.capabilities ?? {}) : {}
   const { pending, refreshPending, withdraw } = usePendingMessages({
@@ -1667,7 +1680,8 @@ export function ChatSessionPane({
         <div className="flex min-h-0 flex-1 flex-col">
           <Conversation
             className="flex-1"
-            resize={status === "streaming" ? "instant" : "smooth"}
+            resize={animateResize ? "smooth" : "instant"}
+            scrollKey={chat?.id}
           >
             <ConversationContent className={chatContentCenterClass}>
               <SessionChannelThreadContext.Provider

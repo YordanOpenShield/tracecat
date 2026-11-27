@@ -70,9 +70,9 @@ export interface CasePanelSwitcherProps {
  * comments into one `<Tabs>` root while activating on every arrow press.
  * Roving tabindex with manual activation — arrows move focus without
  * selecting, Enter/Space activate. Icon-only at every width by design, and no
- * overflow scroll: compact's six buttons total 154px (6×24 + 5×2), which fits
- * even the embedded panel's 280px floor, while the route band's 232px (6×32 +
- * 5×8) sits in a row that spans the full panel width. Knows nothing of
+ * overflow scroll: compact's eight buttons total 206px (8×24 + 7×2), which fits
+ * even the embedded panel's 280px floor, while the route band's 312px (8×32 +
+ * 7×8) sits in a row that spans the full panel width. Knows nothing of
  * routing, queries, or entitlements — the view resolves those and passes
  * results in; every panel always gets a button, and an entitlement-locked
  * press is the view's `onPanelChange` to intercept.
