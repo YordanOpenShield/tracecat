@@ -176,10 +176,10 @@ export function CaseAgentSessionsPanel({
 
   if (entitlementsLoading || canReadInbox === undefined || isLoading) {
     return (
-      <div className="flex flex-col gap-1" aria-busy="true">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
+      // As tall as the empty message, so a case without sessions does not
+      // shift the content below when the request settles.
+      <div className="px-1" aria-busy="true">
+        <Skeleton className="h-5 w-48" />
       </div>
     )
   }

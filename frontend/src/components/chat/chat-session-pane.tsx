@@ -1681,7 +1681,9 @@ export function ChatSessionPane({
           <Conversation
             className="flex-1"
             resize={animateResize ? "smooth" : "instant"}
-            scrollKey={chat?.id}
+            // Re-pin when the transcript first fills in, so messages that
+            // load after mount also paint at the end.
+            scrollKey={`${chat?.id}:${messages.length > 0}`}
           >
             <ConversationContent className={chatContentCenterClass}>
               <SessionChannelThreadContext.Provider
