@@ -2,23 +2,20 @@
 
 import {
   CheckCircle2Icon,
-  ChevronRightIcon,
   CircleDashedIcon,
   CirclePauseIcon,
   LoaderCircleIcon,
   type LucideIcon,
   XCircleIcon,
 } from "lucide-react"
-import { memo, useCallback, useState } from "react"
+import { memo, useState } from "react"
 import { useScopeCheck } from "@/components/auth/scope-guard"
-import { CASE_PANEL_ACTION_BOX_CLASS } from "@/components/cases/case-task-fields"
 import { InboxChat } from "@/components/inbox/inbox-chat"
 import { Spinner } from "@/components/loading/spinner"
-import { RowTimestamps } from "@/components/timestamps"
+import { UpdatedAtTimestamp } from "@/components/timestamps"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import UserAvatar from "@/components/user-avatar"
 import { useEntitlements } from "@/hooks/use-entitlements"
 import { useCaseAgentSessions } from "@/hooks/use-inbox"
 import {
@@ -32,7 +29,7 @@ import { cn } from "@/lib/utils"
 export interface CaseAgentSessionsPanelProps {
   caseId: string
   workspaceId: string
-  /** Embedded (chat artifact) density: rows drop their secondary metadata. */
+  /** Embedded (chat artifact): the list stacks above the transcript. */
   embedded?: boolean
 }
 
@@ -59,7 +56,7 @@ function getSessionTitle(session: InboxSessionItem): string {
 
 function PanelMessage({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-1 text-sm text-muted-foreground" role="status">
+    <p className="p-4 text-sm text-muted-foreground lg:px-6" role="status">
       {children}
     </p>
   )
@@ -67,44 +64,34 @@ function PanelMessage({ children }: { children: React.ReactNode }) {
 
 interface CaseAgentSessionRowProps {
   session: InboxSessionItem
-  expanded: boolean
-  embedded: boolean
-  onToggle: (sessionId: string) => void
+  selected: boolean
+  onSelect: (sessionId: string) => void
 }
 
 /**
- * One session: a summary row that expands into its transcript. Memoized so
- * the list's background refresh and a neighbor's toggle leave it untouched.
+ * One session in the list. Memoized so the list's background refresh and a
+ * selection change re-render only the rows whose props changed.
  */
 const CaseAgentSessionRow = memo(function CaseAgentSessionRow({
   session,
-  expanded,
-  embedded,
-  onToggle,
+  selected,
+  onSelect,
 }: CaseAgentSessionRowProps) {
   const isLive = isLiveAgentStatus(session.derivedStatus)
   const statusConfig = STATUS_ICONS[session.statusTone] ?? STATUS_ICONS.neutral
   const StatusIcon = isLive ? LoaderCircleIcon : statusConfig.icon
-  const transcriptId = `case-agent-session-${session.id}`
 
   return (
     <li>
       <button
         type="button"
-        aria-expanded={expanded}
-        aria-controls={transcriptId}
-        onClick={() => onToggle(session.id)}
+        aria-current={selected ? "true" : undefined}
+        onClick={() => onSelect(session.id)}
         className={cn(
           "flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-          expanded && "bg-muted/60"
+          selected && "bg-muted font-medium"
         )}
       >
-        <ChevronRightIcon
-          className={cn(
-            "size-3.5 shrink-0 text-muted-foreground transition-transform",
-            expanded && "rotate-90"
-          )}
-        />
         <StatusIcon
           aria-label={session.statusLabel}
           className={cn(
@@ -121,39 +108,19 @@ const CaseAgentSessionRow = memo(function CaseAgentSessionRow({
             variant="secondary"
             className="h-5 shrink-0 px-1.5 py-0 text-[10px] font-normal"
           >
-            {session.pendingApprovalCount} to review
+            {session.pendingApprovalCount}
           </Badge>
         )}
-        {!embedded && session.created_by && (
-          <UserAvatar
-            email={session.created_by.email}
-            firstName={session.created_by.first_name}
-            className="size-5 shrink-0"
-            fallbackClassName="text-[9px]"
-          />
-        )}
-        <RowTimestamps
-          createdAt={session.created_at}
-          updatedAt={session.updated_at}
-        />
+        <UpdatedAtTimestamp updatedAt={session.updated_at} />
       </button>
-      {/* The transcript mounts only while expanded: it owns a chat stream
-          and several queries, so collapsed rows must cost nothing. */}
-      {expanded && (
-        <div
-          id={transcriptId}
-          className="mx-2 mb-2 mt-1 h-[32rem] max-h-[70vh] overflow-hidden rounded-md border border-border/60 bg-background"
-        >
-          <InboxChat session={session} />
-        </div>
-      )}
     </li>
   )
 })
 
 /**
  * The case's Agent sessions panel: every agent session associated with the
- * case, newest activity first, each expandable into its transcript.
+ * case in a list, newest activity first, beside the selected transcript.
+ * Fills its parent, which must give it a height.
  */
 export function CaseAgentSessionsPanel({
   caseId,
@@ -168,17 +135,15 @@ export function CaseAgentSessionsPanel({
   const { sessions, isLoading, error, hasMore, isLoadingMore, loadMore } =
     useCaseAgentSessions({ caseId, workspaceId, enabled })
 
-  // One transcript open at a time keeps a single chat stream alive.
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const handleToggle = useCallback((sessionId: string) => {
-    setExpandedId((current) => (current === sessionId ? null : sessionId))
-  }, [])
+  // Only the selected transcript is mounted, so one chat stream is alive at
+  // a time. Until the user picks one, the newest session is shown.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selectedSession =
+    sessions.find((session) => session.id === selectedId) ?? sessions[0]
 
   if (entitlementsLoading || canReadInbox === undefined || isLoading) {
     return (
-      // As tall as the empty message, so a case without sessions does not
-      // shift the content below when the request settles.
-      <div className="px-1" aria-busy="true">
+      <div className="p-4 lg:px-6" aria-busy="true">
         <Skeleton className="h-5 w-48" />
       </div>
     )
@@ -200,35 +165,45 @@ export function CaseAgentSessionsPanel({
   if (error) {
     return <PanelMessage>Agent sessions could not be loaded.</PanelMessage>
   }
-  if (sessions.length === 0) {
+  if (!selectedSession) {
     return <PanelMessage>No agent sessions for this case yet.</PanelMessage>
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <ul className={cn(CASE_PANEL_ACTION_BOX_CLASS, "flex flex-col gap-0.5")}>
-        {sessions.map((session) => (
-          <CaseAgentSessionRow
-            key={session.id}
-            session={session}
-            expanded={session.id === expandedId}
-            embedded={embedded}
-            onToggle={handleToggle}
-          />
-        ))}
-      </ul>
-      {hasMore && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 self-start text-xs text-muted-foreground"
-          onClick={loadMore}
-          disabled={isLoadingMore}
-        >
-          {isLoadingMore && <Spinner className="mr-1.5 size-3" />}
-          Show more
-        </Button>
-      )}
+    <div className={cn("flex h-full min-h-0", embedded && "flex-col")}>
+      <nav
+        aria-label="Agent sessions"
+        className={cn(
+          "shrink-0 overflow-y-auto p-2",
+          embedded ? "max-h-40 border-b" : "w-72 border-r"
+        )}
+      >
+        <ul className="flex flex-col gap-0.5">
+          {sessions.map((session) => (
+            <CaseAgentSessionRow
+              key={session.id}
+              session={session}
+              selected={session.id === selectedSession.id}
+              onSelect={setSelectedId}
+            />
+          ))}
+        </ul>
+        {hasMore && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-1 h-7 text-xs text-muted-foreground"
+            onClick={loadMore}
+            disabled={isLoadingMore}
+          >
+            {isLoadingMore && <Spinner className="mr-1.5 size-3" />}
+            Show more
+          </Button>
+        )}
+      </nav>
+      <div className="min-h-0 min-w-0 flex-1">
+        <InboxChat session={selectedSession} />
+      </div>
     </div>
   )
 }

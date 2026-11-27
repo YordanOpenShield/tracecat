@@ -249,10 +249,18 @@ describe("Inbox case filtering", () => {
     expect(result.current.hasMore).toBe(false)
   })
 
-  it("lists a case's sessions and mounts a transcript only when expanded", async () => {
+  it("lists a case's sessions and mounts only the selected transcript", async () => {
     jest.mocked(inboxListItems).mockResolvedValue({
       ...EMPTY_PAGE,
-      items: [CASE_ITEM],
+      items: [
+        CASE_ITEM,
+        {
+          ...CASE_ITEM,
+          id: "inbox-item-2",
+          source_id: "agent-session-2",
+          title: "Older run",
+        },
+      ],
     } as never)
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -263,17 +271,22 @@ describe("Inbox case filtering", () => {
       { wrapper: createWrapper(queryClient) }
     )
 
-    const row = await screen.findByRole("button", { name: /Case run/ })
-    expect(screen.queryByTestId("transcript")).not.toBeInTheDocument()
-
-    fireEvent.click(row)
-    expect(row).toHaveAttribute("aria-expanded", "true")
+    // The newest session is selected until the user picks another.
+    const newest = await screen.findByRole("button", { name: /Case run/ })
+    expect(newest).toHaveAttribute("aria-current", "true")
+    expect(screen.getAllByTestId("transcript")).toHaveLength(1)
     expect(screen.getByTestId("transcript")).toHaveTextContent(
       "agent-session-1"
     )
 
-    fireEvent.click(row)
-    expect(screen.queryByTestId("transcript")).not.toBeInTheDocument()
+    const older = screen.getByRole("button", { name: /Older run/ })
+    fireEvent.click(older)
+    expect(older).toHaveAttribute("aria-current", "true")
+    expect(newest).not.toHaveAttribute("aria-current")
+    expect(screen.getAllByTestId("transcript")).toHaveLength(1)
+    expect(screen.getByTestId("transcript")).toHaveTextContent(
+      "agent-session-2"
+    )
   })
 
   it("does not request sessions without the scope or entitlement", () => {
