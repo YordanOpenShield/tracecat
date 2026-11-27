@@ -175,7 +175,7 @@ export function CaseAgentSessionsPanel({
         aria-label="Agent sessions"
         className={cn(
           "shrink-0 overflow-y-auto p-2",
-          embedded ? "max-h-40 border-b" : "w-72 border-r"
+          embedded ? "max-h-40 border-b" : "w-72 max-w-[40%] border-r"
         )}
       >
         <ul className="flex flex-col gap-0.5">

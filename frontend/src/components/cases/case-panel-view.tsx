@@ -582,47 +582,32 @@ export function CasePanelView({
         )}
       >
         <div className="flex min-h-0 flex-1">
-          {isSessionsPanel ? (
-            // Agent sessions takes the whole panel below the header: no
-            // properties, no comments, and the transcript owns its scroll.
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div className={cn(columnClassName, "shrink-0 pb-3")}>
-                {caseHeader}
-              </div>
-              <div
-                role="tabpanel"
-                id={casePanelPanelId(panelIdPrefix, activePanel)}
-                aria-labelledby={casePanelTabId(panelIdPrefix, activePanel)}
-                className="min-h-0 flex-1 border-t"
-              >
-                <CasePanelContent
-                  panel={activePanel}
-                  caseId={caseId}
-                  workspaceId={workspaceId}
-                  caseData={caseData}
-                  updateCase={updateCase}
-                  embedded={embedded}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="min-w-0 flex-1">
-              {/* The viewport override neutralizes Radix's `display: table`
+          {/* One tree for every panel: Agent sessions hides the body below
+              the header instead of swapping layouts, so the tab keeps focus
+              and a comment draft survives the visit. */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {/* The viewport override neutralizes Radix's `display: table`
                 sizing div, whose intrinsic sizing lets any nowrap text (a
                 truncating task title, say) inflate the whole body column past
                 the viewport instead of truncating. Applied in both modes: the
                 body is designed to wrap or truncate, never to scroll
                 horizontally. */}
-              <ScrollArea
-                hideScrollbar
-                className="h-full min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!w-full [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!max-w-full"
+            <ScrollArea
+              hideScrollbar
+              className={cn(
+                "min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!w-full [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!max-w-full",
+                isSessionsPanel ? "shrink-0" : "min-h-0 flex-1"
+              )}
+            >
+              <div
+                className={cn(
+                  columnClassName,
+                  isSessionsPanel ? "pb-3" : embedded ? "pb-12" : "pb-16"
+                )}
               >
-                <div
-                  className={cn(columnClassName, embedded ? "pb-12" : "pb-16")}
-                >
-                  {caseHeader}
+                {caseHeader}
 
-                  {/* When the row is too narrow to dock the rail — or the view is
+                {/* When the row is too narrow to dock the rail — or the view is
                   embedded in the chat artifact panel — stack the details
                   between the tags and the description so the primary metadata
                   stays reachable rather than sitting below the editor.
@@ -634,19 +619,20 @@ export function CasePanelView({
                   "Properties" label and row text share the title/description
                   left edge; row hover backgrounds still bleed past it via
                   their -mx-2. The docked rail keeps the paddings. */}
-                  {(showInlineDetails || embedded) && (
-                    <div className="mb-4 border-b pt-12 pb-2 [&_[data-sidebar=group-content]]:px-0 [&_[data-sidebar=group-label]]:px-0 [&_[data-sidebar=group]]:px-0">
-                      {caseDetailsContent}
-                    </div>
-                  )}
+                {(showInlineDetails || embedded) && !isSessionsPanel && (
+                  <div className="mb-4 border-b pt-12 pb-2 [&_[data-sidebar=group-content]]:px-0 [&_[data-sidebar=group-label]]:px-0 [&_[data-sidebar=group]]:px-0">
+                    {caseDetailsContent}
+                  </div>
+                )}
 
-                  {/* Exactly one panel at a time; inactive panels unmount. The
+                {/* Exactly one panel at a time; inactive panels unmount. The
                   description supplies its own top whitespace: a 60px sticky
                   toolbar band that is `visibility: hidden` at rest (see
                   cases/editor.css), which lands its first line of text ~68px
                   below the tags. `mt-16` starts every other panel on that same
                   y, so switching tabs does not walk the content up and down
                   the column. */}
+                {!isSessionsPanel && (
                   <div
                     role="tabpanel"
                     id={casePanelPanelId(panelIdPrefix, activePanel)}
@@ -662,23 +648,46 @@ export function CasePanelView({
                       embedded={embedded}
                     />
                   </div>
+                )}
 
-                  {/* Comments are not a panel: they always render below whichever
+                {/* Comments are not a panel: they always render below whichever
                   panel is active, separated by whitespace only — no rule, no
                   heading. The section landmark hands AT the boundary that the
                   missing heading would have marked. Nothing pins over the top
                   of the scroll viewport anymore, so anchored scrolls need no
                   offset. */}
-                  <section
-                    aria-label="Comments"
-                    className={embedded ? "mt-10" : "mt-16"}
-                  >
-                    <CommentSection caseId={caseId} workspaceId={workspaceId} />
-                  </section>
-                </div>
-              </ScrollArea>
-            </div>
-          )}
+                <section
+                  aria-label="Comments"
+                  className={cn(
+                    embedded ? "mt-10" : "mt-16",
+                    isSessionsPanel && "hidden"
+                  )}
+                >
+                  <CommentSection caseId={caseId} workspaceId={workspaceId} />
+                </section>
+              </div>
+            </ScrollArea>
+            {/* Agent sessions takes the whole panel below the header: no
+                  properties, no comments, and the transcript owns its
+                  scroll. */}
+            {isSessionsPanel && (
+              <div
+                role="tabpanel"
+                id={casePanelPanelId(panelIdPrefix, activePanel)}
+                aria-labelledby={casePanelTabId(panelIdPrefix, activePanel)}
+                className="min-h-0 flex-1 border-t"
+              >
+                <CasePanelContent
+                  panel={activePanel}
+                  caseId={caseId}
+                  workspaceId={workspaceId}
+                  caseData={caseData}
+                  updateCase={updateCase}
+                  embedded={embedded}
+                />
+              </div>
+            )}
+          </div>
           {showDockedDetails && (
             <Sidebar
               side="right"
