@@ -596,7 +596,10 @@ export function CasePanelView({
               hideScrollbar
               className={cn(
                 "min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!w-full [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!max-w-full",
-                isSessionsPanel ? "shrink-0" : "min-h-0 flex-1"
+                isSessionsPanel ? "shrink-0" : "min-h-0 flex-1",
+                // Reserve the hidden rail's width so the title and tabs do
+                // not slide sideways when Agent sessions is opened.
+                isSessionsPanel && !embedded && canDock && "pr-[24rem]"
               )}
             >
               <div
