@@ -36,15 +36,15 @@ export function buildTranscriptOutline(
   for (const block of blocks) {
     if (block.kind === "prompt") {
       const text = block.message.parts.find((part) => part.type === "text")
+      // Prompts without a text part (a channel message, an attachment)
+      // are still rendered, so they still get a jump target.
       const label = text?.type === "text" ? firstLine(text.text) : ""
-      if (label) {
-        entries.push({
-          id: getOutlineId(block),
-          kind: "prompt",
-          label,
-          toolCallCount: 0,
-        })
-      }
+      entries.push({
+        id: getOutlineId(block),
+        kind: "prompt",
+        label: label || "Prompt",
+        toolCallCount: 0,
+      })
       continue
     }
     let toolCallCount = 0

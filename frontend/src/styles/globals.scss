@@ -156,8 +156,8 @@
   }
 
   /* Thin, borderless scrollbars for every scroller inside the element. */
-  .thin-scrollbars,
-  .thin-scrollbars * {
+  .thin-scrollbars:not(.no-scrollbar),
+  .thin-scrollbars *:not(.no-scrollbar) {
     scrollbar-width: thin;
     scrollbar-color: hsl(var(--border)) transparent;
   }

@@ -1179,7 +1179,15 @@ export function ChatSessionPane({
   )
   const reportOutline = useContext(TranscriptOutlineContext)
   useEffect(() => {
-    reportOutline?.(buildTranscriptOutline(threadBlocks))
+    // Prompts with nothing visible are not rendered, so they have no target.
+    reportOutline?.(
+      buildTranscriptOutline(
+        threadBlocks.filter(
+          (block) =>
+            block.kind !== "prompt" || messageHasVisibleParts(block.message)
+        )
+      )
+    )
   }, [reportOutline, threadBlocks])
   // The latest turn's undecided calls, answered from the prompt box.
   const composerApprovals = useMemo(() => {

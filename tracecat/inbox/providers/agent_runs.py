@@ -22,6 +22,8 @@ from tracecat.agent.session.types import AgentSessionEntity
 from tracecat.chat.enums import MessageKind
 from tracecat.db.dependencies import AsyncDBSession
 from tracecat.db.models import (
+    AgentPreset,
+    AgentPresetVersion,
     AgentSession,
     AgentSessionHistory,
     Approval,
@@ -90,6 +92,11 @@ GROUP_SCAN_MAX_SESSIONS = 300
 
 if TYPE_CHECKING:
     from tracecat.auth.types import Role
+
+
+def _merge_unique(*lists: Sequence[str] | None) -> list[str]:
+    """Concatenate the lists, dropping repeats and keeping first-seen order."""
+    return list(dict.fromkeys(item for items in lists if items for item in items))
 
 
 class AgentRunsInboxProvider(BaseCursorPaginator):
@@ -240,7 +247,14 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         # `include_tools` is the exception: the case-scoped list shows each
         # session's tools, and is a single small page rather than a grouped scan.
         tool_columns = (
-            (AgentSession.tools, AgentSession.mcp_integrations) if include_tools else ()
+            (
+                AgentSession.tools,
+                AgentSession.mcp_integrations,
+                AgentSession.agent_preset_id,
+                AgentSession.agent_preset_version_id,
+            )
+            if include_tools
+            else ()
         )
         base_stmt = base_stmt.options(
             load_only(
@@ -820,6 +834,58 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         count = await self.session.scalar(stmt)
         return int(count or 0)
 
+    async def _preset_tools_by_session(
+        self, sessions: Sequence[AgentSession]
+    ) -> dict[uuid.UUID, tuple[list[str], list[str]]]:
+        """Actions and MCP integrations of each session's agent preset.
+
+        A session stores only the tools selected on it; a preset's tools live
+        on the preset version the session is pinned to, or on the preset's
+        current version when it is not pinned. Two small lookups for the page.
+        """
+        version_by_session: dict[uuid.UUID, uuid.UUID] = {}
+        unpinned: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for session in sessions:
+            if session.agent_preset_version_id is not None:
+                version_by_session[session.id] = session.agent_preset_version_id
+            elif session.agent_preset_id is not None:
+                unpinned.setdefault(session.agent_preset_id, []).append(session.id)
+
+        if unpinned:
+            preset_stmt = select(AgentPreset.id, AgentPreset.current_version_id).where(
+                AgentPreset.workspace_id == self.workspace_id,
+                AgentPreset.id.in_(unpinned),
+            )
+            for preset_id, version_id in (
+                await self.session.execute(preset_stmt)
+            ).all():
+                if version_id is not None:
+                    for session_id in unpinned[preset_id]:
+                        version_by_session[session_id] = version_id
+
+        if not version_by_session:
+            return {}
+
+        version_stmt = select(
+            AgentPresetVersion.id,
+            AgentPresetVersion.actions,
+            AgentPresetVersion.mcp_integrations,
+        ).where(
+            AgentPresetVersion.workspace_id == self.workspace_id,
+            AgentPresetVersion.id.in_(set(version_by_session.values())),
+        )
+        versions = {
+            version_id: (actions or [], mcp_integrations or [])
+            for version_id, actions, mcp_integrations in (
+                await self.session.execute(version_stmt)
+            ).all()
+        }
+        return {
+            session_id: versions[version_id]
+            for session_id, version_id in version_by_session.items()
+            if version_id in versions
+        }
+
     async def _enrich_sessions(
         self,
         sessions: Sequence[AgentSession],
@@ -833,6 +899,10 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         """
         if not sessions:
             return []
+
+        tools_by_session = (
+            await self._preset_tools_by_session(sessions) if include_tools else {}
+        )
 
         approval_session_ids = [s.id for s in sessions]
         approvals_by_session: dict[uuid.UUID, list[Approval]] = {}
@@ -969,8 +1039,11 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
                 ],
             }
             if include_tools:
-                metadata["tools"] = session.tools or []
-                metadata["mcp_integrations"] = session.mcp_integrations or []
+                preset_tools, preset_mcp = tools_by_session.get(session.id, ([], []))
+                metadata["tools"] = _merge_unique(session.tools, preset_tools)
+                metadata["mcp_integrations"] = _merge_unique(
+                    session.mcp_integrations, preset_mcp
+                )
 
             items.append(
                 InboxItemRead(

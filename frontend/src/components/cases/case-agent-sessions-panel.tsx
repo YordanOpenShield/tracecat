@@ -158,7 +158,7 @@ const CaseAgentSessionRow = memo(function CaseAgentSessionRow({
         >
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-sm",
+              "min-w-16 flex-1 truncate text-sm",
               selected && "font-medium"
             )}
           >
@@ -185,7 +185,8 @@ const CaseAgentSessionRow = memo(function CaseAgentSessionRow({
             </Badge>
           ) : null}
           {toolIcons.length > 0 && (
-            <span className="flex shrink-0 items-center gap-1">
+            // Shrinks before the title does, so a narrow list keeps names.
+            <span className="flex min-w-0 items-center gap-1 overflow-hidden">
               {toolIcons.slice(0, MAX_TOOL_ICONS).map((tool) => (
                 <span key={tool.id} title={tool.label} className="flex">
                   {tool.iconKey ? (

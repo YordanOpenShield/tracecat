@@ -677,3 +677,48 @@ async def test_list_includes_installed_backend_runs() -> None:
     assert "agent_session.harness_type IN" in compiled
     assert "agent_session.backend_id !=" in compiled
     assert registry.DEFAULT_AGENT_BACKEND in statement.params.values()
+
+
+@pytest.mark.anyio
+async def test_preset_tools_resolve_pinned_and_current_versions() -> None:
+    """A preset session's tools come from its pinned or current version."""
+
+    class _Rows:
+        def __init__(self, rows: list[tuple[Any, ...]]) -> None:
+            self._rows = rows
+
+        def all(self) -> list[tuple[Any, ...]]:
+            return self._rows
+
+    class _Session:
+        def __init__(self, results: list[list[tuple[Any, ...]]]) -> None:
+            self._results = results
+
+        async def execute(self, stmt: Any) -> _Rows:
+            return _Rows(self._results.pop(0))
+
+    workspace_id = uuid.uuid4()
+    created_at = datetime(2026, 1, 1, tzinfo=UTC)
+    pinned = _agent_session("pinned", created_at, workspace_id=workspace_id)
+    pinned.agent_preset_id = uuid.uuid4()
+    pinned.agent_preset_version_id = uuid.uuid4()
+    unpinned = _agent_session("unpinned", created_at, workspace_id=workspace_id)
+    unpinned.agent_preset_id = uuid.uuid4()
+    plain = _agent_session("plain", created_at, workspace_id=workspace_id)
+    current_version_id = uuid.uuid4()
+
+    session = _Session(
+        [
+            [(unpinned.agent_preset_id, current_version_id)],
+            [
+                (pinned.agent_preset_version_id, ["core.http_request"], ["mcp-1"]),
+                (current_version_id, None, None),
+            ],
+        ]
+    )
+    provider = AgentRunsInboxProvider(cast(AsyncSession, session), _role(workspace_id))
+
+    assert await provider._preset_tools_by_session([pinned, unpinned, plain]) == {
+        pinned.id: (["core.http_request"], ["mcp-1"]),
+        unpinned.id: ([], []),
+    }
