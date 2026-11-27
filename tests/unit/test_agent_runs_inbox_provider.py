@@ -166,7 +166,9 @@ async def test_grouped_reverse_page_uses_canonical_order_and_swapped_cursors(
     ) -> dict[uuid.UUID, InboxGroup]:
         return {session.id: group for session in sessions}
 
-    async def enrich(sessions: Sequence[AgentSession]) -> list[InboxItemRead]:
+    async def enrich(
+        sessions: Sequence[AgentSession], *, include_tools: bool = False
+    ) -> list[InboxItemRead]:
         return _items_for_sessions(sessions)
 
     monkeypatch.setattr(provider, "_classify_sessions_for_group", classify)
@@ -265,7 +267,9 @@ async def test_ungrouped_reverse_returns_rows_adjacent_to_cursor(
     session = _RecordingSession([scan_rows])
     provider = AgentRunsInboxProvider(cast(AsyncSession, session), _role(workspace_id))
 
-    async def enrich(sessions: Sequence[AgentSession]) -> list[InboxItemRead]:
+    async def enrich(
+        sessions: Sequence[AgentSession], *, include_tools: bool = False
+    ) -> list[InboxItemRead]:
         return _items_for_sessions(sessions)
 
     monkeypatch.setattr(provider, "_enrich_sessions", enrich)
@@ -392,6 +396,14 @@ async def test_ungrouped_list_applies_entity_type_and_date_filters() -> None:
     assert "case_agent_session_interaction.agent_session_id = agent_session.id" in (
         compiled
     )
+    # The case-scoped list is the only one that loads the sessions' tools.
+    assert "agent_session.tools" in compiled
+    assert "agent_session.mcp_integrations" in compiled
+
+    await provider.list_items(limit=10)
+    unscoped = str(session.statements[-1].compile())
+    assert "agent_session.tools" not in unscoped
+    assert "agent_session.mcp_integrations" not in unscoped
 
 
 @pytest.mark.parametrize("group", list(InboxGroup))

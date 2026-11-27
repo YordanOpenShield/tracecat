@@ -90,7 +90,7 @@ interface CasePanelViewProps {
   onTabChange?: (tab: string) => void
 }
 
-/** Full case details view: title, tags, panel tabs, active panel, comments, and the properties rail. */
+/** Full case details view: panel tabs, title, tags, active panel, comments, and the properties rail. */
 export function CasePanelView({
   caseId,
   embedded = false,
@@ -511,8 +511,7 @@ export function CasePanelView({
       : "px-4 pt-8 lg:px-6"
   )
 
-  // Title, tags, then the panel tabs. Shared by the scrolling layout and the
-  // full-height Agent sessions layout.
+  // Title and tags, plus the panel tabs when embedded.
   const caseHeader = (
     <div className="flex flex-col">
       {caseData.parent && (
@@ -544,26 +543,25 @@ export function CasePanelView({
           appliedTags={caseData.tags}
         />
       </div>
-      {/* The tabs sit under the tags, on the title's left edge: a
-                      tab's hit box starts on the text edge and its glyph sits
-                      inside it. */}
-      <div className="flex items-center justify-between gap-2 pt-3">
-        <CasePanelSwitcher
-          activePanel={activePanel}
-          onPanelChange={handlePanelChange}
-          idPrefix={panelIdPrefix}
-          taskProgress={taskProgress}
-          tasks={caseTasks}
-          compact={embedded}
-        />
-        {embedded || showPanelVersionHistory ? (
+      {/* The embedded panel has no room for a side rail, so its tabs stay in
+          a row under the tags. */}
+      {embedded && (
+        <div className="flex items-center justify-between gap-2 pt-3">
+          <CasePanelSwitcher
+            activePanel={activePanel}
+            onPanelChange={handlePanelChange}
+            idPrefix={panelIdPrefix}
+            taskProgress={taskProgress}
+            tasks={caseTasks}
+            compact
+          />
           <CaseVersionHistory
             workspaceId={workspaceId}
             caseId={caseId}
             caseLabel={caseData.short_id}
           />
-        ) : null}
-      </div>
+        </div>
+      )}
     </div>
   )
 
@@ -582,6 +580,28 @@ export function CasePanelView({
         )}
       >
         <div className="flex min-h-0 flex-1">
+          {/* The route view's tabs: a rail down the left edge. 52px wide with
+              centered 32px tabs puts their icons on the same axis as the
+              sidebar toggle in the page header (px-3 + a 28px button). */}
+          {!embedded && (
+            <div className="flex w-[52px] shrink-0 flex-col items-center gap-2 pt-3">
+              <CasePanelSwitcher
+                activePanel={activePanel}
+                onPanelChange={handlePanelChange}
+                idPrefix={panelIdPrefix}
+                taskProgress={taskProgress}
+                tasks={caseTasks}
+                orientation="vertical"
+              />
+              {showPanelVersionHistory ? (
+                <CaseVersionHistory
+                  workspaceId={workspaceId}
+                  caseId={caseId}
+                  caseLabel={caseData.short_id}
+                />
+              ) : null}
+            </div>
+          )}
           {/* One tree for every panel: Agent sessions hides the body below
               the header instead of swapping layouts, so the tab keeps focus
               and a comment draft survives the visit. */}
@@ -597,9 +617,9 @@ export function CasePanelView({
               className={cn(
                 "min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!w-full [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!max-w-full",
                 isSessionsPanel ? "shrink-0" : "min-h-0 flex-1",
-                // Reserve the hidden rail's width so the title and tabs do
-                // not slide sideways when Agent sessions is opened.
-                isSessionsPanel && !embedded && canDock && "pr-[24rem]"
+                // The route view shows the case title in the page header, so
+                // Agent sessions gets the full height there.
+                isSessionsPanel && !embedded && "hidden"
               )}
             >
               <div
@@ -678,7 +698,10 @@ export function CasePanelView({
                 role="tabpanel"
                 id={casePanelPanelId(panelIdPrefix, activePanel)}
                 aria-labelledby={casePanelTabId(panelIdPrefix, activePanel)}
-                className="min-h-0 flex-1 border-t"
+                className={cn(
+                  "min-h-0 flex-1",
+                  embedded ? "border-t" : "border-l"
+                )}
               >
                 <CasePanelContent
                   panel={activePanel}

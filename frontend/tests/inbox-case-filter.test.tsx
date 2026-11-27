@@ -35,10 +35,32 @@ jest.mock("@/hooks/use-entitlements", () => ({
   }),
 }))
 
-jest.mock("@/components/inbox/inbox-chat", () => ({
-  InboxChat: ({ session }: { session: { id: string } }) => (
-    <div data-testid="transcript">{session.id}</div>
-  ),
+jest.mock("@/components/inbox/inbox-chat", () => {
+  const { useContext, useEffect } = jest.requireActual("react")
+  const { TranscriptOutlineContext } = jest.requireActual(
+    "@/components/chat/transcript-outline"
+  )
+  return {
+    // Reports a one-entry outline, as the real transcript does.
+    InboxChat: ({ session }: { session: { id: string } }) => {
+      const report = useContext(TranscriptOutlineContext)
+      useEffect(() => {
+        report?.([
+          {
+            id: `prompt-${session.id}`,
+            kind: "prompt",
+            label: `Prompt of ${session.id}`,
+            toolCallCount: 0,
+          },
+        ])
+      }, [report, session.id])
+      return <div data-testid="transcript">{session.id}</div>
+    },
+  }
+})
+
+jest.mock("@/lib/hooks", () => ({
+  useListMcpIntegrations: () => ({ mcpIntegrations: undefined }),
 }))
 
 jest.mock("@/providers/workspace-id", () => ({
@@ -253,7 +275,13 @@ describe("Inbox case filtering", () => {
     jest.mocked(inboxListItems).mockResolvedValue({
       ...EMPTY_PAGE,
       items: [
-        CASE_ITEM,
+        {
+          ...CASE_ITEM,
+          metadata: {
+            tools: ["core__cases__create_comment", "core__cases__get_case"],
+            mcp_integrations: [],
+          },
+        },
         {
           ...CASE_ITEM,
           id: "inbox-item-2",
@@ -279,6 +307,12 @@ describe("Inbox case filtering", () => {
       "agent-session-1"
     )
 
+    // One icon per tool namespace, and the selected session's outline.
+    expect(screen.getAllByTitle("core.cases")).toHaveLength(1)
+    expect(
+      screen.getByRole("button", { name: /Prompt of agent-session-1/ })
+    ).toBeInTheDocument()
+
     const older = screen.getByRole("button", { name: /Older run/ })
     fireEvent.click(older)
     expect(older).toHaveAttribute("aria-current", "true")
@@ -287,6 +321,18 @@ describe("Inbox case filtering", () => {
     expect(screen.getByTestId("transcript")).toHaveTextContent(
       "agent-session-2"
     )
+    expect(
+      screen.queryByRole("button", { name: /Prompt of agent-session-1/ })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /Prompt of agent-session-2/ })
+    ).toBeInTheDocument()
+
+    // The chevron collapses the selected session's outline.
+    fireEvent.click(screen.getByRole("button", { name: "Collapse session" }))
+    expect(
+      screen.queryByRole("button", { name: /Prompt of agent-session-2/ })
+    ).not.toBeInTheDocument()
   })
 
   it("does not request sessions without the scope or entitlement", () => {

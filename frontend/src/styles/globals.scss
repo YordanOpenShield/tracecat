@@ -155,6 +155,13 @@
     /* Firefox */
   }
 
+  /* Thin, borderless scrollbars for every scroller inside the element. */
+  .thin-scrollbars,
+  .thin-scrollbars * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+
   .icon-success {
     color: hsl(var(--success));
   }

@@ -184,6 +184,7 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         entity_type: AgentSessionEntity | None = None,
         created_after: datetime | None = None,
         updated_after: datetime | None = None,
+        include_tools: bool = False,
     ) -> Select[tuple[AgentSession]]:
         """Base statement selecting inbox-eligible root sessions.
 
@@ -236,6 +237,11 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         # (tools, mcp_integrations, agents_binding, work_dir_snapshot, artifacts)
         # that enrichment never touches. `id` is loaded explicitly because the
         # PK is `surrogate_id`, so SQLAlchemy would otherwise skip the UUID `id`.
+        # `include_tools` is the exception: the case-scoped list shows each
+        # session's tools, and is a single small page rather than a grouped scan.
+        tool_columns = (
+            (AgentSession.tools, AgentSession.mcp_integrations) if include_tools else ()
+        )
         base_stmt = base_stmt.options(
             load_only(
                 AgentSession.id,
@@ -248,6 +254,7 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
                 AgentSession.last_error,
                 AgentSession.created_at,
                 AgentSession.updated_at,
+                *tool_columns,
                 raiseload=True,
             )
         )
@@ -308,12 +315,15 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
                 updated_after=updated_after,
             )
 
+        # Only the ungrouped case-scoped list returns the sessions' tools.
+        include_tools = case_id is not None
         base_stmt = self._base_query(
             search,
             case_id=case_id,
             entity_type=entity_type,
             created_after=created_after,
             updated_after=updated_after,
+            include_tools=include_tools,
         )
 
         # Determine sort column and direction
@@ -418,7 +428,7 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
             sessions.reverse()
 
         # Enrich sessions
-        items = await self._enrich_sessions(sessions)
+        items = await self._enrich_sessions(sessions, include_tools=include_tools)
 
         # Generate cursors
         next_cursor = None
@@ -813,8 +823,14 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
     async def _enrich_sessions(
         self,
         sessions: Sequence[AgentSession],
+        *,
+        include_tools: bool = False,
     ) -> list[InboxItemRead]:
-        """Transform sessions to inbox items with workflow metadata."""
+        """Transform sessions to inbox items with workflow metadata.
+
+        ``include_tools`` adds the tools and MCP integrations each session was
+        given; the caller must have loaded those columns.
+        """
         if not sessions:
             return []
 
@@ -952,6 +968,9 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
                     for a in session_approvals
                 ],
             }
+            if include_tools:
+                metadata["tools"] = session.tools or []
+                metadata["mcp_integrations"] = session.mcp_integrations or []
 
             items.append(
                 InboxItemRead(

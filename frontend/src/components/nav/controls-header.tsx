@@ -2088,6 +2088,16 @@ function CaseBreadcrumb({
             skeletonClassName="h-4 w-20"
           />
         </BreadcrumbItem>
+        {caseData?.summary ? (
+          <BreadcrumbItem className="min-w-0">
+            <span
+              className="max-w-[28rem] truncate text-muted-foreground"
+              title={caseData.summary}
+            >
+              {caseData.summary}
+            </span>
+          </BreadcrumbItem>
+        ) : null}
       </BreadcrumbList>
     </Breadcrumb>
   )

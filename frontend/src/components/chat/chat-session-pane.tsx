@@ -72,6 +72,11 @@ import {
   RunningLine,
 } from "@/components/chat/message-part"
 import { SlackSyncButton } from "@/components/chat/slack-sync-button"
+import {
+  buildTranscriptOutline,
+  getOutlineId,
+  TranscriptOutlineContext,
+} from "@/components/chat/transcript-outline"
 import { SessionChannelThreadContext } from "@/components/chat/user-bubble"
 import { getIcon, ProviderIcon } from "@/components/icons"
 import { MentionHint } from "@/components/mentions/mention-hint"
@@ -1172,6 +1177,10 @@ export function ChatSessionPane({
     () => groupThread(transformedMessages),
     [transformedMessages]
   )
+  const reportOutline = useContext(TranscriptOutlineContext)
+  useEffect(() => {
+    reportOutline?.(buildTranscriptOutline(threadBlocks))
+  }, [reportOutline, threadBlocks])
   // The latest turn's undecided calls, answered from the prompt box.
   const composerApprovals = useMemo(() => {
     const lastBlock = threadBlocks.at(-1)
@@ -1704,7 +1713,11 @@ export function ChatSessionPane({
                       return null
                     }
                     return (
-                      <div key={message.id} className="group relative">
+                      <div
+                        key={message.id}
+                        data-outline-id={getOutlineId(block)}
+                        className="group relative"
+                      >
                         <MessageParts
                           message={message}
                           status={status}
@@ -1729,6 +1742,7 @@ export function ChatSessionPane({
                   return (
                     <div
                       key={`turn-${block.startIndex}`}
+                      data-outline-id={getOutlineId(block)}
                       className="group relative"
                     >
                       {verbosityPolicy.showSources &&

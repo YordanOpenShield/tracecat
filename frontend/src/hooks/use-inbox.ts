@@ -192,7 +192,15 @@ export function inboxItemToSessionItem(item: InboxItemRead): InboxSessionItem {
         ? item.metadata.last_error
         : null,
     channelThread: item.channel_thread ?? null,
+    tools: stringList(item.metadata?.tools),
+    mcpIntegrations: stringList(item.metadata?.mcp_integrations),
   }
+}
+
+function stringList(value: unknown): string[] | undefined {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : undefined
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
