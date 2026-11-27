@@ -19,6 +19,7 @@ from tracecat.agent.backends.registry import DEFAULT_AGENT_BACKEND, find_agent_b
 from tracecat.agent.channel_bots.channel_threads import channel_threads_by_session
 from tracecat.agent.common.stream_types import HarnessType
 from tracecat.agent.session.types import AgentSessionEntity
+from tracecat.authz.controls import has_scope
 from tracecat.chat.enums import MessageKind
 from tracecat.db.dependencies import AsyncDBSession
 from tracecat.db.models import (
@@ -900,8 +901,13 @@ class AgentRunsInboxProvider(BaseCursorPaginator):
         if not sessions:
             return []
 
+        # Reading a preset's configuration needs `agent:read`; without it the
+        # row shows only the tools stored on the session itself.
+        can_read_presets = has_scope(self.role.scopes or frozenset(), "agent:read")
         tools_by_session = (
-            await self._preset_tools_by_session(sessions) if include_tools else {}
+            await self._preset_tools_by_session(sessions)
+            if include_tools and can_read_presets
+            else {}
         )
 
         approval_session_ids = [s.id for s in sessions]

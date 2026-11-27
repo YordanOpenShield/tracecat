@@ -722,3 +722,24 @@ async def test_preset_tools_resolve_pinned_and_current_versions() -> None:
         pinned.id: (["core.http_request"], ["mcp-1"]),
         unpinned.id: ([], []),
     }
+
+
+@pytest.mark.anyio
+async def test_enrich_reads_preset_tools_only_with_agent_read() -> None:
+    """Without `agent:read`, a row carries only the session's own tools."""
+    workspace_id = uuid.uuid4()
+    session = _RecordingSession()
+    provider = AgentRunsInboxProvider(cast(AsyncSession, session), _role(workspace_id))
+    agent_session = _agent_session(
+        "preset", datetime(2026, 1, 1, tzinfo=UTC), workspace_id=workspace_id
+    )
+    agent_session.tools = ["core.cases.get_case"]
+    agent_session.agent_preset_id = uuid.uuid4()
+
+    items = await provider._enrich_sessions([agent_session], include_tools=True)
+
+    assert items[0].metadata is not None
+    assert items[0].metadata["tools"] == ["core.cases.get_case"]
+    assert not any(
+        "FROM agent_preset" in str(stmt.compile()) for stmt in session.statements
+    )
